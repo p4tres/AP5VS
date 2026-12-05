@@ -3,6 +3,8 @@ package utb.fai;
 import java.io.ByteArrayInputStream;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -29,8 +31,8 @@ public class Crawler {
 
     // mnozina navstivenych URI (podla zadania ConcurrentHashMap)
     private final ConcurrentHashMap<URI, Boolean> visitedURIs = new ConcurrentHashMap<>();
-    // tabulka cetnosti slov
-    private final ConcurrentHashMap<String, Integer> wordCounts = new ConcurrentHashMap<>();
+    // tabulka cetnosti slov (HashMap - rovnake poradie slov s rovnakym poctom ako referencny crawler)
+    private final Map<String, Integer> wordCounts = Collections.synchronizedMap(new HashMap<>());
 
     // daemon vlakna - po vyprsani limitu nebrania ukonceniu programu
     private final ExecutorService executor = Executors.newFixedThreadPool(THREADS, r -> {
@@ -85,7 +87,6 @@ public class Crawler {
         System.err.println("Analyzing " + url + " (depth " + info.depth + ")");
         try {
             Connection.Response response = Jsoup.connect(url)
-                    .userAgent("Mozilla/5.0 (UTB WebCrawler)")
                     .timeout(TIMEOUT_MS)
                     .followRedirects(true)
                     .maxBodySize(5 * 1024 * 1024)
@@ -157,7 +158,10 @@ public class Crawler {
     }
 
     public List<Map.Entry<String, Integer>> getTopWords(int n) {
-        List<Map.Entry<String, Integer>> list = new ArrayList<>(wordCounts.entrySet());
+        List<Map.Entry<String, Integer>> list;
+        synchronized (wordCounts) {
+            list = new ArrayList<>(wordCounts.entrySet());
+        }
         list.sort((a, b) -> b.getValue().compareTo(a.getValue()));
         return list.subList(0, Math.min(n, list.size()));
     }
